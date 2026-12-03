@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import CourseCard from "./CourseCard";
 import { useLoad } from "./LoadContext";
 import { TimetableView } from "./TimetableView";
@@ -9,6 +9,14 @@ type FilterTab = "all" | "enrolled" | "available";
 type SortOption = "code" | "units-asc" | "units-desc" | "title" | "seats";
 type ViewMode = "catalog" | "timetable" | "split";
 
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "code", label: "Code (A–Z)" },
+  { value: "title", label: "Title (A–Z)" },
+  { value: "units-desc", label: "Units (High → Low)" },
+  { value: "units-asc", label: "Units (Low → High)" },
+  { value: "seats", label: "Most Seats Left" },
+];
+
 export function CourseCatalog() {
   const { termCourses, isEnrolled, enrolledCourses, openAddCourseModal } =
     useLoad();
@@ -16,7 +24,30 @@ export function CourseCatalog() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterTab>("all");
   const [sortBy, setSortBy] = useState<SortOption>("code");
+  const [sortOpen, setSortOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("catalog");
+  const sortRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
+        setSortOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSortOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sortOpen]);
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? "Code (A–Z)";
 
   const filteredCourses = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -65,14 +96,14 @@ export function CourseCatalog() {
         <div
           role="tablist"
           aria-label="Workspace view"
-          className="inline-flex items-center rounded-xl border border-border bg-background-subtle p-1"
+          className="inline-flex w-full items-center rounded-xl border border-border bg-background-subtle p-1 sm:w-auto"
         >
           {(
             [
-              { id: "catalog", label: "Course Catalog" },
-              { id: "timetable", label: "Weekly Timetable" },
-              { id: "split", label: "Both Views" },
-            ] as { id: ViewMode; label: string }[]
+              { id: "catalog", label: "Course Catalog", short: "Catalog" },
+              { id: "timetable", label: "Weekly Timetable", short: "Timetable" },
+              { id: "split", label: "Both Views", short: "Both" },
+            ] as { id: ViewMode; label: string; short: string }[]
           ).map((mode) => {
             const active = viewMode === mode.id;
             return (
@@ -82,13 +113,14 @@ export function CourseCatalog() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setViewMode(mode.id)}
-                className={`cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:flex-initial sm:px-3.5 ${
                   active
                     ? "bg-surface text-foreground shadow-xs ring-1 ring-border"
                     : "text-foreground-muted hover:text-foreground"
                 }`}
               >
-                {mode.label}
+                <span className="sm:hidden">{mode.short}</span>
+                <span className="hidden sm:inline">{mode.label}</span>
               </button>
             );
           })}
@@ -186,18 +218,85 @@ export function CourseCatalog() {
                 />
               </div>
 
-              <select
-                aria-label="Sort courses"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground shadow-xs focus:border-[#AB82A4] focus:outline-none"
-              >
-                <option value="code">Sort: Code (A–Z)</option>
-                <option value="title">Sort: Title (A–Z)</option>
-                <option value="units-desc">Sort: Units (High → Low)</option>
-                <option value="units-asc">Sort: Units (Low → High)</option>
-                <option value="seats">Sort: Most Seats Left</option>
-              </select>
+              {/* Custom Palette-Matched Sort Dropdown */}
+              <div className="relative" ref={sortRef}>
+                <button
+                  type="button"
+                  onClick={() => setSortOpen((v) => !v)}
+                  aria-expanded={sortOpen}
+                  aria-haspopup="listbox"
+                  aria-label="Sort courses"
+                  className={`inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium text-foreground shadow-xs transition-all sm:w-auto ${
+                    sortOpen
+                      ? "border-[#F06E95]/55 bg-[#F06E95]/8 ring-2 ring-[#F06E95]/15"
+                      : "border-border bg-surface hover:border-[#AB82A4]/50"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="text-foreground-subtle">Sort:</span>
+                    <span className="font-semibold">{activeSortLabel}</span>
+                  </span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`h-3.5 w-3.5 text-foreground-subtle transition-transform duration-200 ${
+                      sortOpen ? "rotate-180 text-[#F06E95]" : ""
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+
+                {sortOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Sort options"
+                    className="animate-modal-in absolute right-0 z-40 mt-2 w-full overflow-hidden rounded-xl border border-border bg-surface-elevated p-1.5 shadow-2xl sm:w-52"
+                  >
+                    {SORT_OPTIONS.map((opt) => {
+                      const selected = sortBy === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => {
+                            setSortBy(opt.value);
+                            setSortOpen(false);
+                          }}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-all duration-150 ${
+                            selected
+                              ? "bg-gradient-to-r from-[#9295C0]/20 via-[#AB82A4]/20 to-[#F06E95]/18 font-semibold text-[#6B4666] dark:text-[#FEE3CA]"
+                              : "text-foreground-muted hover:translate-x-0.5 hover:bg-background-subtle hover:text-foreground"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {selected && (
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={2.5}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-3.5 w-3.5 text-[#F06E95]"
+                              aria-hidden="true"
+                            >
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

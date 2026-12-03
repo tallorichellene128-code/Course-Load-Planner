@@ -50,7 +50,7 @@ export function CourseDetailDrawer() {
       />
 
       {/* Panel */}
-      <aside className="animate-drawer-in relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl">
+      <aside className="animate-drawer-in relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-surface-elevated shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
           <div>
@@ -157,7 +157,7 @@ export function CourseDetailDrawer() {
                           </div>
                           <div className="mt-1 space-y-0.5 text-[11px] tabular-nums">
                             {opt.schedule.map((slot, i) => (
-                              <div key={i} className="truncate">
+                              <div key={i} className="leading-snug">
                                 <span className="font-semibold">
                                   {slot.type ?? "LEC"}
                                 </span>{" "}
@@ -252,7 +252,7 @@ export function CourseDetailDrawer() {
         </div>
 
         {/* Footer Actions */}
-        <div className="border-t border-border bg-surface px-6 py-4">
+        <div className="border-t border-border bg-surface-elevated px-6 py-4">
           {selectedCourse.isCustom && (
             <div className="mb-3 flex items-center gap-2">
               <button

@@ -62,38 +62,16 @@ export function Header() {
             : "bg-background/65 backdrop-blur-xl"
         }`}
       >
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
-          {/* Brand with breathing glow & hover micro-interaction */}
-          <div className="group flex cursor-default items-center gap-3">
-            <div className="animate-brand-glow flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6999A1] via-[#9295C0] to-[#F06E95] text-white transition-transform duration-300 ease-out group-hover:scale-108 group-hover:rotate-3">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4.5 w-4.5 transition-transform duration-300 group-hover:scale-105"
-                aria-hidden="true"
-              >
-                <rect width="7" height="7" x="3" y="3" rx="1.5" />
-                <rect width="7" height="7" x="14" y="3" rx="1.5" />
-                <rect width="7" height="7" x="14" y="14" rx="1.5" />
-                <rect width="7" height="7" x="3" y="14" rx="1.5" />
-              </svg>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold tracking-tight text-foreground transition-colors duration-200 group-hover:text-[#966A8F] dark:group-hover:text-[#FEE3CA]">
-                Course Load Planner
-              </span>
-              <span className="text-[11px] font-medium text-foreground-subtle">
-                Academic Term Registration
-              </span>
-            </div>
+        <div className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          {/* Clean Wordmark */}
+          <div className="flex min-w-0 items-center">
+            <span className="truncate text-base font-bold tracking-tight text-foreground transition-colors duration-200 hover:text-[#966A8F] sm:text-lg dark:hover:text-[#FEE3CA]">
+              Course Load Planner
+            </span>
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             {/* Export dropdown */}
             <div className="relative" ref={exportRef}>
               <button
@@ -127,7 +105,7 @@ export function Header() {
               {exportOpen && (
                 <div
                   role="menu"
-                  className="animate-modal-in card-surface absolute right-0 mt-2 w-48 overflow-hidden rounded-xl border border-border bg-surface p-1.5 shadow-xl"
+                  className="animate-modal-in absolute right-0 z-50 mt-3 w-48 overflow-hidden rounded-xl border border-border bg-surface-elevated p-1.5 shadow-2xl"
                 >
                   <button
                     type="button"

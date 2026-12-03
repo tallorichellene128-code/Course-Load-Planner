@@ -160,7 +160,92 @@ export function TimetableView() {
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile Agenda View (phones < md) — clean vertical day cards, zero horizontal scroll */}
+      <div className="divide-y divide-border/70 md:hidden">
+        {DAYS.map((day) => {
+          const dayItems = enrolledCourses
+            .flatMap((course, courseIdx) =>
+              course.schedule
+                .filter((slot) => slot.day === day)
+                .map((slot, slotIdx) => ({
+                  course,
+                  courseIdx,
+                  slot,
+                  key: `m-${course.id}-${day}-${slotIdx}`,
+                }))
+            )
+            .sort((a, b) => a.slot.startHour - b.slot.startHour);
+
+          if (dayItems.length === 0) return null;
+
+          return (
+            <div key={day} className="p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  {day}
+                </span>
+                <span className="text-[11px] font-medium text-foreground-subtle">
+                  {dayItems.length}{" "}
+                  {dayItems.length === 1 ? "session" : "sessions"}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {dayItems.map(({ course, courseIdx, slot, key }) => {
+                  const hasConflict =
+                    getCourseConflicts(course, enrolledCourses).length > 0 &&
+                    dayItems.some(
+                      (other) =>
+                        other.course.id !== course.id &&
+                        slotsOverlap(other.slot, slot)
+                    );
+                  const palette = getCoursePalette(courseIdx, hasConflict);
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedCourse(course)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-l-[3px] px-3 py-2.5 text-left transition-all active:scale-[0.99] ${palette}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold">
+                            {course.code}
+                          </span>
+                          <span className="rounded bg-black/10 px-1.5 py-0.5 font-mono text-[10px] font-bold dark:bg-white/15">
+                            {course.section}
+                          </span>
+                          {slot.type && (
+                            <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold uppercase dark:bg-white/15">
+                              {slot.type}
+                            </span>
+                          )}
+                          {hasConflict && (
+                            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                              Conflict
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate text-sm font-semibold">
+                          {course.title}
+                        </p>
+                        <p className="mt-0.5 text-xs opacity-80 tabular-nums">
+                          {formatHour(slot.startHour)} –{" "}
+                          {formatHour(slot.endHour)} ·{" "}
+                          {slot.room ?? course.room}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop & Tablet Weekly Grid (md+) */}
+      <div className="hidden overflow-x-auto md:block">
         <div className="min-w-[740px] p-4">
           {/* Day headers */}
           <div className="grid grid-cols-[64px_repeat(6,minmax(0,1fr))] border-b border-border pb-2.5">
@@ -258,7 +343,7 @@ export function TimetableView() {
                           <div className="min-w-0">
                             <div className="flex items-center justify-between gap-1">
                               <span className="truncate font-mono text-[10px] font-bold">
-                                {course.code} · {course.section}
+                                {course.code}
                               </span>
                               <div className="flex shrink-0 items-center gap-1">
                                 {slot.type && (

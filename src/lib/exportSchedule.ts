@@ -11,6 +11,15 @@ import {
 
 export type ExportScope = "timetable" | "both";
 
+const FULL_DAY_NAMES: Record<DayOfWeek, string> = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+};
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -80,18 +89,62 @@ export function exportScheduleCSV(
 }
 
 /* -------------------------------------------------------------------------- */
-/* High-DPI Canvas Renderer for Weekly Timetable & Both Views (PNG & PDF)     */
+/* Editorial Poster-Grade Canvas Renderer for PNG & PDF Exports               */
 /* -------------------------------------------------------------------------- */
 
 const START_HOUR = 7.5; // 7:30 AM
 const END_HOUR = 21; // 9:00 PM
 const TIME_TICKS = [7.5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 
-const COURSE_COLORS = [
-  { fill: "#6999A1", lightBg: "#E6F1F3", darkBg: "#1F363B", textLight: "#1D444B", textDark: "#DCF0F3" },
-  { fill: "#9295C0", lightBg: "#ECECF6", darkBg: "#27283F", textLight: "#323561", textDark: "#E6E7F7" },
-  { fill: "#AB82A4", lightBg: "#F3EBF2", darkBg: "#342433", textLight: "#4E2F49", textDark: "#F3E2F0" },
-  { fill: "#FC9390", lightBg: "#FEECEB", darkBg: "#3D2326", textLight: "#7A2F2C", textDark: "#FEE3CA" },
+const COURSE_THEMES = [
+  {
+    accent: "#6999A1",
+    accentEnd: "#7FB0B8",
+    lightBgTop: "#EEF6F7",
+    lightBgBot: "#E1EFF2",
+    darkBgTop: "#1F363C",
+    darkBgBot: "#172A30",
+    lightText: "#1A4148",
+    darkText: "#E3F4F7",
+    pillLight: "rgba(105, 153, 161, 0.2)",
+    pillDark: "rgba(105, 153, 161, 0.3)",
+  },
+  {
+    accent: "#9295C0",
+    accentEnd: "#A7AAD4",
+    lightBgTop: "#F1F2FA",
+    lightBgBot: "#E5E7F5",
+    darkBgTop: "#272842",
+    darkBgBot: "#1E1F34",
+    lightText: "#2D305E",
+    darkText: "#EAEBF9",
+    pillLight: "rgba(146, 149, 192, 0.22)",
+    pillDark: "rgba(146, 149, 192, 0.3)",
+  },
+  {
+    accent: "#AB82A4",
+    accentEnd: "#C298BB",
+    lightBgTop: "#F7EFF6",
+    lightBgBot: "#EFE2ED",
+    darkBgTop: "#342334",
+    darkBgBot: "#281A28",
+    lightText: "#4B2B46",
+    darkText: "#F6E7F4",
+    pillLight: "rgba(171, 130, 164, 0.22)",
+    pillDark: "rgba(171, 130, 164, 0.32)",
+  },
+  {
+    accent: "#F06E95",
+    accentEnd: "#FC9390",
+    lightBgTop: "#FFF1F5",
+    lightBgBot: "#FDE4EC",
+    darkBgTop: "#3D1D2B",
+    darkBgBot: "#2E1520",
+    lightText: "#7C1E3F",
+    darkText: "#FFE3EC",
+    pillLight: "rgba(240, 110, 149, 0.18)",
+    pillDark: "rgba(240, 110, 149, 0.28)",
+  },
 ];
 
 interface DayEvent {
@@ -107,7 +160,8 @@ interface PositionedEvent extends DayEvent {
 
 function layoutDayEvents(events: DayEvent[]): PositionedEvent[] {
   const sorted = [...events].sort(
-    (a, b) => a.slot.startHour - b.slot.startHour || a.slot.endHour - b.slot.endHour
+    (a, b) =>
+      a.slot.startHour - b.slot.startHour || a.slot.endHour - b.slot.endHour
   );
   const positioned: PositionedEvent[] = [];
   let cluster: DayEvent[] = [];
@@ -185,48 +239,113 @@ function truncateText(
   return out + "…";
 }
 
+function drawSoftGlow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+) {
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+}
+
 function renderScheduleCanvas(
   courses: Course[],
   scope: ExportScope,
   isDark: boolean
 ): HTMLCanvasElement {
-  const scale = 2; // Retina crispness
-  const width = 1280;
-  const padX = 48;
-  const headerH = 112;
-  const rowH = 44;
-  const dayHeaderH = 38;
+  const scale = 2.5; // Ultra-crisp print & Retina quality
+  const width = 1360;
+  const padX = 56;
+  const headerTop = 44;
+  const headerH = 128;
+  const legendH = 44;
+  const rowH = 48;
+  const dayHeaderH = 46;
   const gridH = (END_HOUR - START_HOUR) * rowH;
-  const timetableCardH = dayHeaderH + gridH + 36;
+  const timetableCardH = dayHeaderH + gridH + 28;
 
-  // Courses section dimensions for "both" mode
   const cols = 2;
-  const cardGap = 20;
-  const courseCardH = 152;
+  const cardGap = 22;
+  const courseCardH = 176;
   const courseRows = Math.ceil(courses.length / cols);
   const coursesSectionH =
-    scope === "both" ? 62 + courseRows * (courseCardH + cardGap) + 20 : 0;
+    scope === "both" ? 68 + courseRows * (courseCardH + cardGap) + 8 : 0;
 
-  const height = headerH + timetableCardH + coursesSectionH + 48;
+  const footerH = 60;
+  const height =
+    headerTop + headerH + legendH + timetableCardH + coursesSectionH + footerH;
 
   const canvas = document.createElement("canvas");
-  canvas.width = width * scale;
-  canvas.height = height * scale;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(scale, scale);
 
-  // Theme tokens
+  // Palette surface tokens
   const bg = isDark ? "#0D0A13" : "#FCF7F2";
-  const surface = isDark ? "#1B1526" : "#FFFFFF";
-  const surfaceSubtle = isDark ? "#171221" : "#F5EDE5";
-  const border = isDark ? "rgba(254, 227, 202, 0.12)" : "rgba(48, 34, 64, 0.1)";
+  const surface = isDark ? "#191424" : "#FFFFFF";
+  const surfaceSubtle = isDark ? "#130F1C" : "#F6EEE6";
+  const colAlt = isDark ? "rgba(254, 227, 202, 0.022)" : "rgba(171, 130, 164, 0.032)";
+  const border = isDark
+    ? "rgba(254, 227, 202, 0.12)"
+    : "rgba(48, 34, 64, 0.09)";
+  const borderSoft = isDark
+    ? "rgba(254, 227, 202, 0.07)"
+    : "rgba(48, 34, 64, 0.055)";
   const textPrimary = isDark ? "#FCF7F2" : "#1C1524";
   const textMuted = isDark ? "#C2B6D0" : "#564A63";
-  const textSubtle = isDark ? "#9082A1" : "#786B86";
+  const textSubtle = isDark ? "#9082A1" : "#7B6E89";
 
-  // Background fill
+  // Base canvas
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
+
+  // Editorial watercolor/aurora corner washes
+  drawSoftGlow(
+    ctx,
+    140,
+    90,
+    360,
+    isDark ? "rgba(105, 153, 161, 0.18)" : "rgba(105, 153, 161, 0.16)"
+  );
+  drawSoftGlow(
+    ctx,
+    width * 0.52,
+    40,
+    340,
+    isDark ? "rgba(171, 130, 164, 0.16)" : "rgba(171, 130, 164, 0.12)"
+  );
+  drawSoftGlow(
+    ctx,
+    width - 120,
+    110,
+    380,
+    isDark ? "rgba(240, 110, 149, 0.16)" : "rgba(254, 227, 202, 0.65)"
+  );
+  drawSoftGlow(
+    ctx,
+    width - 200,
+    height - 140,
+    340,
+    isDark ? "rgba(146, 149, 192, 0.12)" : "rgba(252, 147, 144, 0.14)"
+  );
+
+  // Subtle decorative dot grid in header region
+  ctx.fillStyle = isDark
+    ? "rgba(254, 227, 202, 0.05)"
+    : "rgba(48, 34, 64, 0.045)";
+  for (let gx = 28; gx < width; gx += 28) {
+    for (let gy = 24; gy < 200; gy += 28) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Top 6-color signature ribbon
   const ribbonGrad = ctx.createLinearGradient(0, 0, width, 0);
@@ -237,83 +356,219 @@ function renderScheduleCanvas(
   ribbonGrad.addColorStop(0.84, "#FC9390");
   ribbonGrad.addColorStop(1, "#FEE3CA");
   ctx.fillStyle = ribbonGrad;
-  ctx.fillRect(0, 0, width, 5);
+  ctx.fillRect(0, 0, width, 6);
 
-  // Header text
-  const totalUnits = courses.reduce((s, c) => s + c.units, 0);
+  /* -------------------------- Designer Header -------------------------- */
+  const titleX = padX;
+
+  // Main Display Title
   ctx.fillStyle = textPrimary;
-  ctx.font = "700 26px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText(
-    scope === "both"
-      ? "Course Load Planner — Timetable & Enrolled Courses"
-      : "Course Load Planner — Weekly Timetable",
-    padX,
-    54
+  ctx.font = "800 34px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("Course Load ", titleX, headerTop + 46);
+  const prefixW = ctx.measureText("Course Load ").width;
+  const titleGrad = ctx.createLinearGradient(
+    titleX + prefixW,
+    headerTop + 20,
+    titleX + prefixW + 150,
+    headerTop + 46
   );
+  titleGrad.addColorStop(0, "#6999A1");
+  titleGrad.addColorStop(0.5, "#AB82A4");
+  titleGrad.addColorStop(1, "#F06E95");
+  ctx.fillStyle = titleGrad;
+  ctx.fillText("Planner", titleX + prefixW, headerTop + 46);
 
   ctx.fillStyle = textMuted;
-  ctx.font = "500 14px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.font = "500 13.5px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(
-    `${courses.length} Enrolled ${courses.length === 1 ? "Course" : "Courses"}  ·  ${totalUnits} / 12 Units  ·  7:30 AM – 9:00 PM`,
-    padX,
-    80
+    scope === "both"
+      ? "Weekly Timetable & Enrolled Courses Overview · 7:30 AM – 9:00 PM"
+      : "Weekly Class Timetable · Monday – Saturday · 7:30 AM – 9:00 PM",
+    titleX,
+    headerTop + 74
   );
 
-  // Timetable container card
+  // Right-side KPI Stat Cards
+  const totalUnits = courses.reduce((s, c) => s + c.units, 0);
+  const maxUnits = 12;
+  const stats = [
+    {
+      label: "UNITS",
+      value: `${totalUnits} / ${maxUnits}`,
+      accent: totalUnits > maxUnits ? "#F06E95" : "#6999A1",
+    },
+    {
+      label: "COURSES",
+      value: `${courses.length} active`,
+      accent: "#9295C0",
+    },
+    {
+      label: "CAPACITY",
+      value: `${Math.round((totalUnits / maxUnits) * 100)}%`,
+      accent: "#AB82A4",
+    },
+  ];
+
+  const statW = 114;
+  const statH = 66;
+  const statGap = 12;
+  const statsStartX =
+    width - padX - (stats.length * statW + (stats.length - 1) * statGap);
+  const statsY = headerTop + 14;
+
+  stats.forEach((st, i) => {
+    const sx = statsStartX + i * (statW + statGap);
+    ctx.save();
+    ctx.shadowColor = isDark
+      ? "rgba(0,0,0,0.35)"
+      : "rgba(171, 130, 164, 0.14)";
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    roundRect(ctx, sx, statsY, statW, statH, 14);
+    ctx.fillStyle = surface;
+    ctx.fill();
+    ctx.restore();
+
+    roundRect(ctx, sx, statsY, statW, statH, 14);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Top mini accent strip
+    roundRect(ctx, sx + 14, statsY, statW - 28, 3, 1.5);
+    ctx.fillStyle = st.accent;
+    ctx.fill();
+
+    ctx.fillStyle = textSubtle;
+    ctx.font = "700 10px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText(st.label, sx + 14, statsY + 24);
+
+    ctx.fillStyle = textPrimary;
+    ctx.font = "700 18px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText(st.value, sx + 14, statsY + 49);
+  });
+
+  /* -------------------------- Color Legend Strip ----------------------- */
+  const legendY = headerTop + headerH - 6;
+  let lx = padX;
+  courses.forEach((course, idx) => {
+    const theme = COURSE_THEMES[idx % COURSE_THEMES.length];
+    const label = `${course.code} · ${course.section} (${course.units}u)`;
+    ctx.font = "600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 30;
+    if (lx + pillW > width - padX) return;
+
+    roundRect(ctx, lx, legendY, pillW, 28, 14);
+    ctx.fillStyle = surface;
+    ctx.fill();
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(lx + 13, legendY + 14, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = theme.accent;
+    ctx.fill();
+
+    ctx.fillStyle = textPrimary;
+    ctx.fillText(label, lx + 23, legendY + 18);
+    lx += pillW + 10;
+  });
+
+  /* -------------------------- Timetable Card --------------------------- */
   const ttX = padX;
-  const ttY = headerH;
+  const ttY = headerTop + headerH + legendH - 6;
   const ttW = width - padX * 2;
-  roundRect(ctx, ttX, ttY, ttW, timetableCardH, 18);
+
+  ctx.save();
+  ctx.shadowColor = isDark ? "rgba(0,0,0,0.55)" : "rgba(171, 130, 164, 0.2)";
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 10;
+  roundRect(ctx, ttX, ttY, ttW, timetableCardH, 22);
   ctx.fillStyle = surface;
   ctx.fill();
+  ctx.restore();
+
+  roundRect(ctx, ttX, ttY, ttW, timetableCardH, 22);
   ctx.strokeStyle = border;
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Day columns geometry
-  const gutterW = 82;
-  const gridLeft = ttX + gutterW;
-  const gridW = ttW - gutterW - 18;
-  const dayW = gridW / DAYS.length;
-  const gridTop = ttY + dayHeaderH + 16;
+  // Tinted Day Header Band
+  ctx.save();
+  roundRect(ctx, ttX, ttY, ttW, timetableCardH, 22);
+  ctx.clip();
+  ctx.fillStyle = surfaceSubtle;
+  ctx.fillRect(ttX, ttY, ttW, dayHeaderH);
 
-  // Day headers
+  // Subtle horizontal divider under day header
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(ttX, ttY + dayHeaderH);
+  ctx.lineTo(ttX + ttW, ttY + dayHeaderH);
+  ctx.stroke();
+
+  const gutterW = 86;
+  const gridLeft = ttX + gutterW;
+  const gridW = ttW - gutterW - 16;
+  const dayW = gridW / DAYS.length;
+  const gridTop = ttY + dayHeaderH + 14;
+
+  // Alternating soft day column zebra shading
+  DAYS.forEach((_, i) => {
+    if (i % 2 === 1) {
+      ctx.fillStyle = colAlt;
+      ctx.fillRect(gridLeft + i * dayW, ttY + dayHeaderH, dayW, gridH + 28);
+    }
+  });
+  ctx.restore();
+
+  // Day Header Labels
   ctx.fillStyle = textSubtle;
-  ctx.font = "600 11px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("TIME", ttX + 20, ttY + 28);
+  ctx.font = "700 10.5px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("TIME", ttX + 24, ttY + 28);
 
   ctx.fillStyle = textPrimary;
   ctx.font = "700 13px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.textAlign = "center";
   DAYS.forEach((day, i) => {
-    ctx.fillText(day, gridLeft + dayW * i + dayW / 2, ttY + 28);
+    ctx.fillText(
+      FULL_DAY_NAMES[day],
+      gridLeft + dayW * i + dayW / 2,
+      ttY + 28
+    );
   });
   ctx.textAlign = "left";
 
-  // Horizontal time lines
+  // Horizontal time guide lines
   TIME_TICKS.forEach((hour) => {
     const y = gridTop + (hour - START_HOUR) * rowH;
-    ctx.strokeStyle = border;
+    ctx.save();
+    ctx.strokeStyle = borderSoft;
     ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(gridLeft, y);
     ctx.lineTo(gridLeft + gridW, y);
     ctx.stroke();
+    ctx.restore();
 
     ctx.fillStyle = textSubtle;
-    ctx.font = "500 11px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.font = "600 10.5px system-ui, -apple-system, Segoe UI, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(formatHour(hour), gridLeft - 10, y + 4);
+    ctx.fillText(formatHour(hour), gridLeft - 12, y + 3.5);
     ctx.textAlign = "left";
   });
 
-  // Vertical day lines + events
+  // Vertical day borders + Styled Class Blocks
   DAYS.forEach((day: DayOfWeek, dayIdx) => {
     const colX = gridLeft + dayIdx * dayW;
-    ctx.strokeStyle = border;
+    ctx.strokeStyle = borderSoft;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(colX, gridTop);
+    ctx.moveTo(colX, ttY + dayHeaderH);
     ctx.lineTo(colX, gridTop + gridH);
     ctx.stroke();
 
@@ -326,11 +581,11 @@ function renderScheduleCanvas(
     const positioned = layoutDayEvents(rawEvents);
 
     for (const ev of positioned) {
-      const top = gridTop + (ev.slot.startHour - START_HOUR) * rowH + 2;
-      const h = Math.max(36, (ev.slot.endHour - ev.slot.startHour) * rowH - 4);
+      const top = gridTop + (ev.slot.startHour - START_HOUR) * rowH + 3;
+      const h = Math.max(42, (ev.slot.endHour - ev.slot.startHour) * rowH - 6);
       const subW = dayW / ev.totalCols;
-      const x = colX + ev.col * subW + 4;
-      const w = subW - 8;
+      const x = colX + ev.col * subW + 5;
+      const w = subW - 10;
 
       const hasConflict =
         getCourseConflicts(ev.course, courses).length > 0 &&
@@ -338,132 +593,249 @@ function renderScheduleCanvas(
           (o) => o.course.id !== ev.course.id && slotsOverlap(o.slot, ev.slot)
         );
 
-      const palette = COURSE_COLORS[ev.courseIdx % COURSE_COLORS.length];
-      const fillColor = hasConflict
-        ? isDark
-          ? "#3B1826"
-          : "#FDE7EE"
-        : isDark
-          ? palette.darkBg
-          : palette.lightBg;
-      const strokeColor = hasConflict ? "#F06E95" : palette.fill;
+      const theme = COURSE_THEMES[ev.courseIdx % COURSE_THEMES.length];
+      const accent = hasConflict ? "#F06E95" : theme.accent;
       const textColor = hasConflict
         ? isDark
-          ? "#FFD6E2"
+          ? "#FFE0EA"
           : "#852142"
         : isDark
-          ? palette.textDark
-          : palette.textLight;
+          ? theme.darkText
+          : theme.lightText;
 
-      roundRect(ctx, x, top, w, h, 10);
-      ctx.fillStyle = fillColor;
+      // Soft gradient card fill + shadow
+      ctx.save();
+      ctx.shadowColor = isDark
+        ? "rgba(0,0,0,0.38)"
+        : "rgba(48, 34, 64, 0.08)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      roundRect(ctx, x, top, w, h, 12);
+      const blockGrad = ctx.createLinearGradient(x, top, x, top + h);
+      if (hasConflict) {
+        blockGrad.addColorStop(0, isDark ? "#411B2B" : "#FFF0F5");
+        blockGrad.addColorStop(1, isDark ? "#2F1220" : "#FDE0EA");
+      } else {
+        blockGrad.addColorStop(0, isDark ? theme.darkBgTop : theme.lightBgTop);
+        blockGrad.addColorStop(1, isDark ? theme.darkBgBot : theme.lightBgBot);
+      }
+      ctx.fillStyle = blockGrad;
       ctx.fill();
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1.25;
+      ctx.restore();
+
+      // Subtle border
+      roundRect(ctx, x, top, w, h, 12);
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
       // Left accent rail
-      roundRect(ctx, x, top, 4, h, 2);
-      ctx.fillStyle = strokeColor;
+      roundRect(ctx, x + 2, top + 6, 4, h - 12, 2);
+      ctx.fillStyle = accent;
       ctx.fill();
 
-      // Block text
-      const innerX = x + 10;
-      const maxTextW = Math.max(20, w - 16);
+      // Content layout
+      const innerX = x + 13;
+      const maxTextW = Math.max(24, w - 22);
+
+      // Top row: Code · Section + LEC/LAB pill
+      const tag = ev.slot.type ?? "";
+      let tagW = 0;
+      if (tag && w >= 105) {
+        ctx.font = "800 9px system-ui, -apple-system, Segoe UI, sans-serif";
+        tagW = ctx.measureText(tag).width + 12;
+        roundRect(ctx, x + w - tagW - 8, top + 8, tagW, 16, 6);
+        ctx.fillStyle = isDark ? theme.pillDark : theme.pillLight;
+        ctx.fill();
+        ctx.fillStyle = textColor;
+        ctx.textAlign = "center";
+        ctx.fillText(tag, x + w - tagW / 2 - 8, top + 19);
+        ctx.textAlign = "left";
+      }
+
       ctx.fillStyle = textColor;
       ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const headerLabel = `${ev.course.code} · ${ev.course.section}${ev.slot.type ? ` (${ev.slot.type})` : ""}`;
-      ctx.fillText(truncateText(ctx, headerLabel, maxTextW), innerX, top + 16);
+      ctx.fillText(
+        truncateText(
+          ctx,
+          `${ev.course.code} · ${ev.course.section}`,
+          maxTextW - (tagW ? tagW + 6 : 0)
+        ),
+        innerX,
+        top + 20
+      );
 
-      ctx.font = "600 12px system-ui, -apple-system, Segoe UI, sans-serif";
-      ctx.fillText(truncateText(ctx, ev.course.title, maxTextW), innerX, top + 33);
+      ctx.font = "700 12.5px system-ui, -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(
+        truncateText(ctx, ev.course.title, maxTextW),
+        innerX,
+        top + 38
+      );
 
-      if (h >= 54) {
+      if (h >= 62) {
         ctx.globalAlpha = 0.85;
-        ctx.font = "500 10.5px system-ui, -apple-system, Segoe UI, sans-serif";
+        ctx.font = "600 10.5px system-ui, -apple-system, Segoe UI, sans-serif";
         ctx.fillText(
           truncateText(
             ctx,
-            `${ev.slot.room ?? ev.course.room} · ${formatHour(ev.slot.startHour)}–${formatHour(ev.slot.endHour)}`,
+            `${ev.slot.room ?? ev.course.room}  ·  ${formatHour(ev.slot.startHour)}–${formatHour(ev.slot.endHour)}`,
             maxTextW
           ),
           innerX,
-          top + h - 10
+          top + h - 11
         );
         ctx.globalAlpha = 1;
       }
     }
   });
 
-  // Enrolled Courses section when scope === "both"
+  /* -------------------- Enrolled Courses Section (Both) ---------------- */
   if (scope === "both") {
-    const secTop = ttY + timetableCardH + 34;
+    const secTop = ttY + timetableCardH + 40;
+
+    // Section Header
     ctx.fillStyle = textPrimary;
-    ctx.font = "700 18px system-ui, -apple-system, Segoe UI, sans-serif";
-    ctx.fillText(`Enrolled Courses (${courses.length})`, padX, secTop);
+    ctx.font = "800 20px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("Enrolled Courses", padX, secTop);
+
+    const badgeText = `${courses.length} ${courses.length === 1 ? "course" : "courses"} · ${totalUnits} units`;
+    ctx.font = "700 11px system-ui, -apple-system, Segoe UI, sans-serif";
+    const bw = ctx.measureText(badgeText).width + 22;
+    roundRect(ctx, width - padX - bw, secTop - 17, bw, 24, 12);
+    ctx.fillStyle = isDark
+      ? "rgba(105, 153, 161, 0.22)"
+      : "rgba(105, 153, 161, 0.16)";
+    ctx.fill();
+    ctx.fillStyle = isDark ? "#9FD4DD" : "#25525A";
+    ctx.textAlign = "center";
+    ctx.fillText(badgeText, width - padX - bw / 2, secTop - 1.5);
+    ctx.textAlign = "left";
 
     const cardW = (ttW - cardGap) / cols;
     courses.forEach((course, idx) => {
       const r = Math.floor(idx / cols);
       const c = idx % cols;
       const cx = padX + c * (cardW + cardGap);
-      const cy = secTop + 18 + r * (courseCardH + cardGap);
-      const palette = COURSE_COLORS[idx % COURSE_COLORS.length];
+      const cy = secTop + 22 + r * (courseCardH + cardGap);
+      const theme = COURSE_THEMES[idx % COURSE_THEMES.length];
 
-      roundRect(ctx, cx, cy, cardW, courseCardH, 16);
+      ctx.save();
+      ctx.shadowColor = isDark
+        ? "rgba(0,0,0,0.4)"
+        : "rgba(171, 130, 164, 0.15)";
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      roundRect(ctx, cx, cy, cardW, courseCardH, 18);
       ctx.fillStyle = surface;
       ctx.fill();
-      ctx.strokeStyle = palette.fill;
-      ctx.lineWidth = 1.25;
+      ctx.restore();
+
+      roundRect(ctx, cx, cy, cardW, courseCardH, 18);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
       ctx.stroke();
 
-      // Top accent line
-      roundRect(ctx, cx + 16, cy, cardW - 32, 3, 1.5);
-      ctx.fillStyle = palette.fill;
+      // Top gradient accent bar
+      const topBarGrad = ctx.createLinearGradient(cx, cy, cx + cardW, cy);
+      topBarGrad.addColorStop(0, theme.accent);
+      topBarGrad.addColorStop(1, theme.accentEnd);
+      roundRect(ctx, cx + 20, cy, cardW - 40, 3.5, 2);
+      ctx.fillStyle = topBarGrad;
       ctx.fill();
 
-      // Code + Section + Units
-      ctx.fillStyle = palette.fill;
+      // Code + Section pill
+      ctx.fillStyle = theme.accent;
       ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.fillText(`${course.code}  ·  ${course.section}  ·  ${course.classType}`, cx + 18, cy + 28);
+      ctx.fillText(`${course.code}  ·  ${course.section}`, cx + 22, cy + 30);
 
-      ctx.fillStyle = textPrimary;
-      ctx.font = "700 16px system-ui, -apple-system, Segoe UI, sans-serif";
-      ctx.fillText(truncateText(ctx, course.title, cardW - 110), cx + 18, cy + 52);
-
-      // Units badge
-      ctx.fillStyle = surfaceSubtle;
-      roundRect(ctx, cx + cardW - 84, cy + 16, 66, 24, 12);
+      // Units pill top-right
+      roundRect(ctx, cx + cardW - 88, cy + 15, 68, 24, 12);
+      ctx.fillStyle = isDark ? theme.pillDark : theme.pillLight;
       ctx.fill();
-      ctx.fillStyle = textPrimary;
+      ctx.fillStyle = isDark ? theme.darkText : theme.lightText;
       ctx.font = "700 11px system-ui, -apple-system, Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`${course.units} units`, cx + cardW - 51, cy + 32);
+      ctx.fillText(`${course.units} units`, cx + cardW - 54, cy + 31);
       ctx.textAlign = "left";
+
+      // Title
+      ctx.fillStyle = textPrimary;
+      ctx.font = "700 18px system-ui, -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(truncateText(ctx, course.title, cardW - 120), cx + 22, cy + 56);
 
       // Instructor
       ctx.fillStyle = textMuted;
-      ctx.font = "500 12px system-ui, -apple-system, Segoe UI, sans-serif";
-      ctx.fillText(course.instructor, cx + 18, cy + 74);
+      ctx.font = "500 12.5px system-ui, -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(course.instructor, cx + 22, cy + 78);
 
-      // Schedule lines
+      // Schedule rows inside tinted container
+      const boxY = cy + 92;
+      const boxH = 66;
+      roundRect(ctx, cx + 20, boxY, cardW - 40, boxH, 12);
+      ctx.fillStyle = surfaceSubtle;
+      ctx.fill();
+
       course.schedule.forEach((slot, sIdx) => {
-        const sy = cy + 100 + sIdx * 20;
+        const sy = boxY + 24 + sIdx * 26;
+        const isLab = slot.type === "LAB";
+        // Type pill
+        roundRect(ctx, cx + 30, sy - 12, 36, 17, 5);
+        ctx.fillStyle = isLab
+          ? "rgba(105, 153, 161, 0.22)"
+          : "rgba(171, 130, 164, 0.22)";
+        ctx.fill();
+        ctx.fillStyle = isLab
+          ? isDark
+            ? "#9FD4DD"
+            : "#25525A"
+          : isDark
+            ? "#E2C0DC"
+            : "#6B4666";
+        ctx.font = "800 9.5px system-ui, -apple-system, Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(slot.type ?? "LEC", cx + 48, sy);
+        ctx.textAlign = "left";
+
         ctx.fillStyle = textPrimary;
-        ctx.font = "600 11.5px system-ui, -apple-system, Segoe UI, sans-serif";
+        ctx.font = "600 12px system-ui, -apple-system, Segoe UI, sans-serif";
         ctx.fillText(
-          `${slot.type ?? "LEC"}  ·  ${slot.day} ${formatHour(slot.startHour)}–${formatHour(slot.endHour)}`,
-          cx + 18,
+          `${FULL_DAY_NAMES[slot.day]}  ·  ${formatHour(slot.startHour)} – ${formatHour(slot.endHour)}`,
+          cx + 76,
           sy
         );
+
         ctx.fillStyle = textSubtle;
-        ctx.font = "600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.font = "700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
         ctx.textAlign = "right";
-        ctx.fillText(slot.room ?? course.room, cx + cardW - 18, sy);
+        ctx.fillText(slot.room ?? course.room, cx + cardW - 32, sy);
         ctx.textAlign = "left";
       });
     });
   }
+
+  /* -------------------------- Editorial Footer ------------------------- */
+  const footY = height - 24;
+  ctx.strokeStyle = borderSoft;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padX, footY - 22);
+  ctx.lineTo(width - padX, footY - 22);
+  ctx.stroke();
+
+  ctx.fillStyle = textSubtle;
+  ctx.font = "500 11px system-ui, -apple-system, Segoe UI, sans-serif";
+  ctx.fillText("Course Load Planner · Academic Term Schedule", padX, footY);
+
+  const dateStr = new Date().toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+  ctx.textAlign = "right";
+  ctx.fillText(`Exported ${dateStr}`, width - padX, footY);
+  ctx.textAlign = "left";
 
   return canvas;
 }
@@ -485,13 +857,12 @@ export async function downloadSchedulePhoto(
   downloadBlob(blob, filename);
 }
 
-/* Pure zero-dependency PDF 1.4 generator wrapping a high-DPI JPEG canvas */
+/* Pure zero-dependency PDF 1.4 generator wrapping the high-DPI canvas */
 function buildPdfFromJpeg(
   jpegBytes: Uint8Array,
   pixelW: number,
   pixelH: number
 ): Blob {
-  // Fit neatly to a landscape/portrait point size preserving exact aspect ratio
   const pageW = 842; // A4 landscape width in points
   const pageH = Math.round((pixelH / pixelW) * pageW);
 
@@ -512,21 +883,17 @@ function buildPdfFromJpeg(
 
   pushStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
 
-  // 1: Catalog
   offsets.push(offset);
   pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
 
-  // 2: Pages
   offsets.push(offset);
   pushStr("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
 
-  // 3: Page
   offsets.push(offset);
   pushStr(
     `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
   );
 
-  // 4: Image XObject
   offsets.push(offset);
   pushStr(
     `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pixelW} /Height ${pixelH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
@@ -534,14 +901,12 @@ function buildPdfFromJpeg(
   pushBytes(jpegBytes);
   pushStr("\nendstream\nendobj\n");
 
-  // 5: Content stream
   const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
   offsets.push(offset);
   pushStr(
     `5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`
   );
 
-  // Cross-reference table
   const xrefOffset = offset;
   pushStr(`xref\n0 ${offsets.length}\n`);
   pushStr("0000000000 65535 f \n");
@@ -562,7 +927,7 @@ export async function downloadSchedulePDF(
   isDark: boolean
 ) {
   const canvas = renderScheduleCanvas(courses, scope, isDark);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.96);
   const base64 = dataUrl.split(",")[1];
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);

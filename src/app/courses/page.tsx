@@ -38,24 +38,16 @@ export default function CoursesPage() {
 
         <Header />
 
-        <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-          {/* Page heading */}
-          <div className="animate-fade-up mb-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#F06E95]/30 bg-gradient-to-r from-[#FEE3CA]/80 via-[#FC9390]/20 to-[#AB82A4]/15 px-3.5 py-1 text-xs font-semibold text-[#7A3550] shadow-xs dark:border-[#F06E95]/35 dark:from-[#AB82A4]/20 dark:via-[#F06E95]/15 dark:to-[#FC9390]/15 dark:text-[#FEE3CA]">
-              <span className="relative flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#F06E95] opacity-80" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#F06E95]" />
-              </span>
-              Academic Term Registration
-            </div>
-
-            <h1 className="mt-3.5 text-3xl font-bold tracking-tight text-foreground sm:text-4xl lg:text-[2.65rem]">
-              Course Load{" "}
-              <span className="text-gradient-flow">Planner</span>
+        <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pt-12 pb-12 sm:px-6 sm:pt-16 sm:pb-16 lg:px-8">
+          {/* Centered Hero Heading */}
+          <div className="animate-fade-up mx-auto mb-10 max-w-2xl text-center">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+              Plan Smarter.{" "}
+              <span className="text-gradient-flow">Own Your Semester.</span>
             </h1>
-            <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-foreground-muted sm:text-base">
-              Build a conflict-free academic schedule. Choose your sections,
-              visualize your weekly timetable, and export when ready.
+            <p className="mx-auto mt-3.5 max-w-xl text-sm leading-relaxed text-foreground-muted sm:text-base">
+              Mix sections, spot clashes before enrollment day, and lock in a
+              stress-free weekly schedule you can export in one click.
             </p>
           </div>
 
